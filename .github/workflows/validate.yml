@@ -1,0 +1,63 @@
+name: Validate
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install verified tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          tools=$(mktemp -d)
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+            --connect-timeout 10 --max-time 120 \
+            https://github.com/opentofu/opentofu/releases/download/v1.12.5/tofu_1.12.5_linux_amd64.zip \
+            -o "$tools/tofu.zip"
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+            --connect-timeout 10 --max-time 60 \
+            https://github.com/opentofu/opentofu/releases/download/v1.12.5/tofu_1.12.5_SHA256SUMS \
+            -o "$tools/tofu-sums"
+          digest=$(awk '$2 == "tofu_1.12.5_linux_amd64.zip" {print $1}' "$tools/tofu-sums")
+          [[ "$digest" =~ ^[0-9a-f]{64}$ ]]
+          printf '%s  %s\n' "$digest" "$tools/tofu.zip" | sha256sum -c -
+          unzip -q "$tools/tofu.zip" -d "$tools/bin"
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+            --connect-timeout 10 --max-time 120 \
+            https://github.com/gitleaks/gitleaks/releases/download/v8.24.3/gitleaks_8.24.3_linux_x64.tar.gz \
+            -o "$tools/gitleaks.tar.gz"
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+            --connect-timeout 10 --max-time 60 \
+            https://github.com/gitleaks/gitleaks/releases/download/v8.24.3/gitleaks_8.24.3_checksums.txt \
+            -o "$tools/gitleaks-sums"
+          digest=$(awk '$2 == "gitleaks_8.24.3_linux_x64.tar.gz" {print $1}' "$tools/gitleaks-sums")
+          [[ "$digest" =~ ^[0-9a-f]{64}$ ]]
+          printf '%s  %s\n' "$digest" "$tools/gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf "$tools/gitleaks.tar.gz" -C "$tools/bin" gitleaks
+          printf '%s\n' "$tools/bin" >> "$GITHUB_PATH"
+      - name: Scan Git history for secrets
+        run: gitleaks git . --log-opts=--all --redact --no-banner
+      - name: Scan source for secrets
+        run: gitleaks dir . --redact --no-banner
+      - name: Validate without cloud credentials
+        run: |
+          set -eu
+          tofu init -backend=false -input=false -lockfile=readonly
+          tofu fmt -check -recursive
+          tofu validate
+          tofu test -no-color
+      - name: Test the listener
+        working-directory: listener
+        run: |
+          set -eu
+          npm ci --omit=dev
+          npm test

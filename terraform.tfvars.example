@@ -1,0 +1,9 @@
+# Copy to terraform.tfvars and change every value. Example values only.
+publisher_email     = "apim@example.com"
+public_hostname     = "mcp.example.com"
+listener_public_ips = ["203.0.113.10"]
+listener_image      = "registry.example.com/relay-listener:1.0.0"
+
+# Set the certificate in the environment, not here:
+#   export TF_VAR_tls_certificate_pfx_base64="$(base64 < cert.pfx | tr -d '\n')"
+#   export TF_VAR_tls_certificate_password="<password>"

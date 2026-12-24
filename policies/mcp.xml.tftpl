@@ -1,0 +1,38 @@
+<policies>
+  <inbound>
+    <base />
+    <rate-limit-by-key calls="${calls_per_minute}" renewal-period="60" counter-key="@(context.Subscription.Key)" remaining-calls-header-name="X-RateLimit-Remaining" retry-after-header-name="Retry-After" />
+    <!-- The key is for API Management only; the MCP server never sees it. -->
+    <set-header name="X-API-Key" exists-action="delete" />
+    <set-query-parameter name="subscription-key" exists-action="delete" />
+    <!-- Streamable HTTP servers refuse requests that do not accept both types. -->
+    <set-header name="Accept" exists-action="override">
+      <value>application/json, text/event-stream</value>
+    </set-header>
+    <!-- Sign a token for Azure Relay that lasts five minutes. -->
+    <set-variable name="relayKey" value="{{relay-sender-key}}" />
+    <set-variable name="relaySas" value="@{
+      string resourceUri = &quot;${relay_url}&quot;;
+      string key = (string)context.Variables[&quot;relayKey&quot;];
+      long expiry = (long)DateTimeOffset.UtcNow.AddMinutes(5).ToUnixTimeSeconds();
+      string encodedUri = System.Net.WebUtility.UrlEncode(resourceUri);
+      string stringToSign = encodedUri + &quot;\n&quot; + expiry.ToString();
+      var hmac = new System.Security.Cryptography.HMACSHA256(System.Text.Encoding.UTF8.GetBytes(key));
+      string sig = Convert.ToBase64String(hmac.ComputeHash(System.Text.Encoding.UTF8.GetBytes(stringToSign)));
+      return &quot;SharedAccessSignature sr=&quot; + encodedUri + &quot;&amp;sig=&quot; + System.Net.WebUtility.UrlEncode(sig) + &quot;&amp;se=&quot; + expiry.ToString() + &quot;&amp;skn=${sender_key_name}&quot;;
+    }" />
+    <set-header name="ServiceBusAuthorization" exists-action="override">
+      <value>@((string)context.Variables["relaySas"])</value>
+    </set-header>
+    <set-backend-service base-url="${relay_url}" />
+  </inbound>
+  <backend>
+    <base />
+  </backend>
+  <outbound>
+    <base />
+  </outbound>
+  <on-error>
+    <base />
+  </on-error>
+</policies>

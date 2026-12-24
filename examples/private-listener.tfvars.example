@@ -1,0 +1,6 @@
+# No public access to Azure Relay at all. The cluster must already reach the VNet,
+# for example over a VPN, and resolve the Relay hostname to its private endpoint.
+publisher_email     = "apim@example.com"
+public_hostname     = "mcp.example.com"
+listener_public_ips = []
+listener_image      = "registry.example.com/relay-listener:1.0.0"

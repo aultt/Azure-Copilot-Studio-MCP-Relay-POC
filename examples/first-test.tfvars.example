@@ -1,0 +1,8 @@
+# While setting up: also allow your own address, and log WAF matches instead of
+# blocking them. Remove both settings when Copilot Studio works.
+publisher_email     = "apim@example.com"
+public_hostname     = "mcp.example.com"
+listener_public_ips = ["203.0.113.10"]
+listener_image      = "registry.example.com/relay-listener:1.0.0"
+extra_client_cidrs  = ["203.0.113.25/32"]
+waf_mode            = "Detection"

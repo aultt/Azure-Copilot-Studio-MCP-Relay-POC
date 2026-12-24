@@ -1,0 +1,44 @@
+%%{init: {'theme': 'base', 'themeVariables': {'primaryColor': '#ffffff', 'primaryTextColor': '#1a1a1a', 'primaryBorderColor': '#37474f', 'lineColor': '#37474f', 'fontSize': '13px'}, 'flowchart': {'wrappingWidth': 340, 'rankSpacing': 50, 'nodeSpacing': 30, 'curve': 'basis'}}}%%
+graph TB
+    subgraph EXTERNAL["Microsoft Power Platform"]
+        CS["Copilot Studio agent<br/>custom connector"]
+    end
+
+    subgraph AZURE["Azure"]
+        subgraph VNET["VNet 10.100.0.0/16"]
+            WAF["Application Gateway WAF_v2, snet-appgw<br/>mcp.example.com, HTTPS only<br/>OWASP 3.2, Prevention<br/>Only from PowerPlatformPlex<br/>and AzureConnectors"]
+            APIM["API Management, snet-apim<br/>Internal mode, private address only"]
+            PE["Private endpoint<br/>snet-privatelink"]
+        end
+        RELAY["Azure Relay hybrid connection<br/>Public access only from<br/>the listener's address"]
+    end
+
+    subgraph ONPREM["On-premises, no inbound ports"]
+        subgraph K8S["Kubernetes cluster"]
+            LISTENER["Relay listener<br/>Outbound WebSocket, TCP 443"]
+            MCP["MCP server<br/>proxmox-mcp:8080<br/>Streamable HTTP"]
+        end
+        PVE["Proxmox VE<br/>Cluster API"]
+    end
+
+    CS -->|"1. HTTPS POST /proxmox/mcp<br/>X-API-Key header"| WAF
+    WAF -->|"2. Inspected request<br/>HTTPS"| APIM
+    APIM -->|"3. Validate API key<br/>Rate limit 120/min<br/>Add Relay SAS token"| PE
+    PE -->|"4. Private Link"| RELAY
+    RELAY -->|"5. Down the WebSocket<br/>the listener opened"| LISTENER
+    LISTENER -->|"6. HTTP inside the cluster"| MCP
+    MCP -->|"7. Proxmox API calls"| PVE
+
+    style EXTERNAL fill:#fff3e0,stroke:#e65100,stroke-width:2px,color:#1a1a1a
+    style AZURE fill:#e8f0fe,stroke:#4285f4,stroke-width:2px,color:#1a1a1a
+    style VNET fill:#f3f7ff,stroke:#90caf9,stroke-dasharray: 5 5,color:#1a1a1a
+    style ONPREM fill:#fff8e1,stroke:#f9a825,stroke-width:2px,color:#1a1a1a
+    style K8S fill:#e8f5e9,stroke:#66bb6a,stroke-dasharray: 5 5,color:#1a1a1a
+    style CS fill:#ffffff,stroke:#e65100,stroke-width:2px,color:#1a1a1a
+    style WAF fill:#ffcdd2,stroke:#c62828,stroke-width:2px,color:#1a1a1a
+    style APIM fill:#e1bee7,stroke:#7b1fa2,stroke-width:2px,color:#1a1a1a
+    style PE fill:#ffffff,stroke:#4285f4,stroke-width:2px,color:#1a1a1a
+    style RELAY fill:#d1c4e9,stroke:#4527a0,stroke-width:2px,color:#1a1a1a
+    style LISTENER fill:#c8e6c9,stroke:#2e7d32,stroke-width:2px,color:#1a1a1a
+    style MCP fill:#a5d6a7,stroke:#2e7d32,stroke-width:2px,color:#1a1a1a
+    style PVE fill:#fff3e0,stroke:#e65100,stroke-width:2px,color:#1a1a1a

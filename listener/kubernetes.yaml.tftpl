@@ -1,0 +1,87 @@
+# Rendered by `tofu output -raw listener_manifest`.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: relay-listener
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+# Nothing connects to the listener. Kubelet health checks still work.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-ingress
+  namespace: relay-listener
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: relay-listener
+  namespace: relay-listener
+  labels:
+    app.kubernetes.io/name: relay-listener
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: relay-listener
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: relay-listener
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: listener
+          image: "${image}"
+          env:
+            - name: RELAY_NAMESPACE
+              value: "${relay_hostname}"
+            - name: RELAY_HC_NAME
+              value: "${hybrid_connection}"
+            - name: RELAY_KEY_NAME
+              value: "${key_name}"
+            - name: RELAY_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: relay-listener
+                  key: key
+            - name: TARGET_URL
+              value: "${target_url}"
+          ports:
+            - name: health
+              containerPort: 3000
+          # Not ready while disconnected; restarted after five minutes of it.
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: health
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /livez
+              port: health
+            initialDelaySeconds: 30
+            periodSeconds: 30
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
